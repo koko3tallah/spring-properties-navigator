@@ -1,0 +1,76 @@
+<idea-plugin>
+    <id>dev.kerolos.spring-properties-navigator</id>
+    <name>Spring Properties Navigator</name>
+    <vendor email="kerolosmalak@gmail.com" url="https://github.com/koko3tallah/spring-properties-navigator">Kerolos</vendor>
+
+    <description><![CDATA[
+        <p><b>Spring Properties Navigator</b> makes Spring configuration files easier to explore and maintain.</p>
+        <p>
+            It adds bidirectional editor navigation between configuration keys and the Java code that defines or
+            consumes them, in both <code>.properties</code> and YAML (<code>application.yml</code>) files, covering
+            structured <code>@ConfigurationProperties</code> models and direct <code>@Value("${...}")</code> usages.
+        </p>
+        <ul>
+            <li>Navigate from a property key to the matching configuration class, field, accessor, or value injection point.</li>
+            <li>Works in both <code>.properties</code> and YAML configuration files, including nested mappings and sequences.</li>
+            <li>Jump the other way: gutter icons on <code>@ConfigurationProperties</code> members and <code>@Value</code>
+                injections navigate to the configuration entries that set them.</li>
+            <li>Understand Spring relaxed names such as kebab-case, camelCase, and snake_case.</li>
+            <li>Follow nested properties through indexed collections, maps, arrays, and optional values.</li>
+            <li>Reduce false unresolved-property warnings when a key is resolved by the plugin.</li>
+            <li>Configurable under <code>Settings | Tools | Spring Properties Navigator</code>.</li>
+        </ul>
+    ]]></description>
+
+    <change-notes><![CDATA[
+        <ul>
+            <li><b>1.0.0</b> - Initial release.</li>
+            <li>Navigation from <code>.properties</code> and YAML keys to <code>@ConfigurationProperties</code>
+                classes, bindable members, and <code>@Value("${...}")</code> injection points.</li>
+            <li>Reverse navigation: gutter icons on <code>@ConfigurationProperties</code> members and
+                <code>@Value("${...}")</code> injections jump to the configuration entries that set them.</li>
+            <li>Spring relaxed names, indexed collections, maps, arrays, and optional values.</li>
+            <li>Reduced false unresolved-property warnings for keys the plugin resolves, in both
+                <code>.properties</code> and YAML.</li>
+            <li>Settings page under <code>Settings | Tools | Spring Properties Navigator</code>.</li>
+        </ul>
+    ]]></change-notes>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.java</depends>
+    <depends>com.intellij.properties</depends>
+    <depends optional="true" config-file="spring-properties-navigator-yaml.xml">org.jetbrains.plugins.yaml</depends>
+
+    <extensionPoints>
+        <extensionPoint
+            name="configPropertySource"
+            interface="dev.kerolos.intellij.springprops.nav.ConfigPropertySource"
+            dynamic="true"/>
+    </extensionPoints>
+
+    <extensions defaultExtensionNs="dev.kerolos.spring-properties-navigator">
+        <configPropertySource
+            implementation="dev.kerolos.intellij.springprops.nav.PropertiesConfigPropertySource"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService
+            serviceImplementation="dev.kerolos.intellij.springprops.nav.SpringPropertiesNavigatorSettings"/>
+
+        <psi.referenceContributor
+            language="Properties"
+            implementation="dev.kerolos.intellij.springprops.nav.SpringPropertiesReferenceContributor"/>
+        <inspectionSuppressor implementation="dev.kerolos.intellij.springprops.nav.SpringPropertiesInspectionSuppressor"/>
+        <daemon.highlightInfoFilter implementation="dev.kerolos.intellij.springprops.nav.SpringPropertiesHighlightInfoFilter"/>
+
+        <codeInsight.lineMarkerProvider
+            language="JAVA"
+            implementationClass="dev.kerolos.intellij.springprops.nav.SpringConfigPropertyLineMarkerProvider"/>
+
+        <applicationConfigurable
+            parentId="tools"
+            id="dev.kerolos.spring-properties-navigator.settings"
+            displayName="Spring Properties Navigator"
+            instance="dev.kerolos.intellij.springprops.nav.SpringPropertiesNavigatorConfigurable"/>
+    </extensions>
+</idea-plugin>

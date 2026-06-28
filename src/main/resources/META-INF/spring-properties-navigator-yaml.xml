@@ -1,0 +1,19 @@
+<idea-plugin>
+    <!--
+      YAML support. Loaded only when the bundled YAML plugin (org.jetbrains.plugins.yaml) is available,
+      via the optional <depends> in the main plugin.xml. Keeping these registrations in a separate config
+      file ensures the core plugin still works in IDEs without the YAML plugin.
+    -->
+    <extensions defaultExtensionNs="com.intellij">
+        <psi.referenceContributor
+            language="yaml"
+            implementation="dev.kerolos.intellij.springprops.nav.SpringYamlReferenceContributor"/>
+        <inspectionSuppressor implementation="dev.kerolos.intellij.springprops.nav.SpringYamlInspectionSuppressor"/>
+        <daemon.highlightInfoFilter implementation="dev.kerolos.intellij.springprops.nav.SpringYamlHighlightInfoFilter"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="dev.kerolos.spring-properties-navigator">
+        <configPropertySource
+            implementation="dev.kerolos.intellij.springprops.nav.YamlConfigPropertySource"/>
+    </extensions>
+</idea-plugin>
