@@ -1,8 +1,20 @@
 # Spring Properties Navigator
 
+[![Build](https://github.com/koko3tallah/spring-properties-navigator/actions/workflows/build.yml/badge.svg)](https://github.com/koko3tallah/spring-properties-navigator/actions/workflows/build.yml)
+[![Version](https://img.shields.io/jetbrains/plugin/v/32536.svg)](https://plugins.jetbrains.com/plugin/32536-spring-properties-navigator)
+[![Downloads](https://img.shields.io/jetbrains/plugin/d/32536.svg)](https://plugins.jetbrains.com/plugin/32536-spring-properties-navigator)
+
 Spring Properties Navigator is an IntelliJ IDEA plugin that adds reliable, bidirectional navigation between
 Spring configuration keys and the Java code that defines or consumes them. It works in both `.properties` and
 YAML (`application.yml`) files.
+
+## Install
+
+Install from the JetBrains Marketplace — in your IDE open `Settings > Plugins > Marketplace`, search for
+**Spring Properties Navigator**, and click **Install**. Or get it from the web:
+[plugins.jetbrains.com/plugin/32536-spring-properties-navigator](https://plugins.jetbrains.com/plugin/32536-spring-properties-navigator).
+
+To install a local build from disk instead, see [Install Locally](#install-locally) below.
 
 ## Features
 
@@ -164,33 +176,14 @@ The project ships a unit and IDE test suite. Run it with:
 It covers the property-key parser, relaxed-name normalization, `@Value` placeholder parsing, and IDE-level
 navigation for both `.properties` and YAML, plus whole-key resolution and the reverse-navigation gutter icons.
 
-## Verification
+Continuous integration (GitHub Actions) builds and tests on every push and pull request via
+`.github/workflows/build.yml`; pushing a `v*` tag publishes to the Marketplace via
+`.github/workflows/release.yml`.
 
-The production build runs:
+## Scope
 
-- `clean`
-- `test`
-- `buildPlugin`
-- `verifyPluginStructure`
-
-Expected result:
-
-```text
-BUILD SUCCESSFUL
-```
-
-Manual release testing is documented in `docs/RELEASE_GUIDE.md`.
-
-Release metadata is declared in `src/main/resources/META-INF/plugin.xml`, including the plugin description,
-change notes, and plugin logo assets.
-
-Marketplace deployment is documented in `docs/MARKETPLACE_DEPLOYMENT.md`.
-
-## Notes
-
-- This plugin is focused on navigation and noise reduction for resolved keys.
-- It does not implement completion, rename refactoring, or property generation.
-- It intentionally filters Spring Boot unresolved-property highlighting only after independently resolving the key.
+This plugin focuses on navigation and warning suppression for keys it can resolve. It does not provide
+completion, rename refactoring, or property generation.
 
 ## License
 
