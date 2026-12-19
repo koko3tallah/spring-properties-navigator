@@ -1,7 +1,10 @@
 package dev.kerolos.intellij.springprops.nav;
 
 import com.intellij.psi.PsiClass;
+import java.util.List;
+
 import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiField;
 import com.intellij.psi.PsiParameter;
 
 public class PropertiesNavigationTest extends SpringNavigationTestCase {
@@ -127,6 +130,29 @@ public class PropertiesNavigationTest extends SpringNavigationTestCase {
         PsiElement target = resolveAtCaret(
             "application.properties", "sample.catalog.grid[0][1].display-<caret>name=Books");
         assertResolvesToField(target);
+    }
+
+    public void testMapKeyKeepsExactValueAnnotationTarget() {
+        addCatalogWithMaps();
+        myFixture.addClass(
+                """
+                        package sample;
+                        import org.springframework.beans.factory.annotation.Value;
+                        public class OwnerBadge {
+                            public OwnerBadge(@Value("${sample.catalog.labels.owner}") String owner) {}
+                        }""");
+        List<PsiElement> targets = resolveAllAtCaret(
+            "application.properties", "sample.catalog.labels.own<caret>er=core");
+        assertEquals(2, targets.size());
+        assertTrue(targets.stream().anyMatch(target -> target instanceof PsiField field
+            && "labels".equals(field.getName())));
+        assertTrue(targets.stream().anyMatch(PsiParameter.class::isInstance));
+    }
+
+    public void testNavigateMemberOfIterableObject() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret("application.properties", "sample.catalog.hosts.prim<caret>ary=a");
+        assertResolvesToField(target, "primary");
     }
 
     public void testUnknownMemberUnderMapValueHasNoReference() {

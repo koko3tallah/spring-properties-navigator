@@ -55,6 +55,20 @@ public class ConfigurationPropertyResolutionTest extends SpringNavigationTestCas
         assertTrue(resolvesWholeKey("sample.catalog.labels[team.owner]"));
     }
 
+    public void testBracketedScalarMapKeyTakesTheRestOfTheKey() {
+        addCatalogWithMaps();
+        // Spring binds labels[team].owner as the single key team.owner.
+        assertTrue(resolvesWholeKey("sample.catalog.labels[team].owner"));
+        assertTrue(resolvesWholeKey("sample.catalog.modes.shop.weekend"));
+    }
+
+    public void testNonScalarMapValueTakesOneKeySegment() {
+        addCatalogWithMaps();
+        // Only java.lang types and enums let the key run on; a Duration is bound from the first segment.
+        assertTrue(resolvesWholeKey("sample.catalog.timeouts.read"));
+        assertFalse(resolvesWholeKey("sample.catalog.timeouts.read.extra"));
+    }
+
     public void testUntypedMapTakesTheRestOfTheKey() {
         addCatalogWithMaps();
         // java.util.Properties is a Map<Object, Object>.

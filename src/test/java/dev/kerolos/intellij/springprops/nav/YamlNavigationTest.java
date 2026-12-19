@@ -70,6 +70,14 @@ public class YamlNavigationTest extends SpringNavigationTestCase {
         assertResolvesToField(target, "labels");
     }
 
+    public void testNavigateBracketedPartOfScalarMapKeyToMapField() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.yaml",
+            "sample:\n  catalog:\n    labels:\n      team:\n        \"[own<caret>er.name]\": core\n");
+        assertResolvesToField(target, "labels");
+    }
+
     public void testNavigateMapOfSequencesValueMember() {
         addCatalogWithMaps();
         PsiElement target = resolveAtCaret(

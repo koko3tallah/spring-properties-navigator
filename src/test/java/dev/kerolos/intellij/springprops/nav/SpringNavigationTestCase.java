@@ -1,8 +1,12 @@
 package dev.kerolos.intellij.springprops.nav;
 
+import java.util.Arrays;
+import java.util.List;
+
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiField;
 import com.intellij.psi.PsiReference;
+import com.intellij.psi.impl.source.resolve.reference.impl.PsiMultiReference;
 import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import org.jetbrains.annotations.NotNull;
@@ -72,6 +76,7 @@ public abstract class SpringNavigationTestCase extends LightJavaCodeInsightFixtu
         myFixture.addClass(
                 """
                         package sample;
+                        import java.time.Duration;
                         import java.util.LinkedHashMap;
                         import java.util.List;
                         import java.util.Map;
@@ -83,6 +88,9 @@ public abstract class SpringNavigationTestCase extends LightJavaCodeInsightFixtu
                             private Optional<List<CatalogItemProperties>> featured;
                             private List<List<CatalogItemProperties>> grid;
                             private Properties extras;
+                            private Map<String, Duration> timeouts;
+                            private Map<String, CatalogMode> modes;
+                            private CatalogHosts hosts;
                             private Map<String, CatalogItemProperties> regions;
                             private Map<String, String> labels;
                             private Map<String, List<CatalogItemProperties>> shelves;
@@ -110,6 +118,30 @@ public abstract class SpringNavigationTestCase extends LightJavaCodeInsightFixtu
                             public String getDisplayName() { return displayName; }
                             public void setDisplayName(String displayName) { this.displayName = displayName; }
                         }""");
+        myFixture.addClass("package sample; public enum CatalogMode { OPEN, CLOSED }");
+        // Iterable but not a Collection: Spring binds it as a plain object, member by member.
+        myFixture.addClass(
+                """
+                        package sample;
+                        import java.util.Iterator;
+                        import java.util.List;
+                        public class CatalogHosts implements Iterable<String> {
+                            private String primary;
+                            public String getPrimary() { return primary; }
+                            public void setPrimary(String primary) { this.primary = primary; }
+                            public Iterator<String> iterator() { return List.of(primary).iterator(); }
+                        }""");
+    }
+
+    /** Every target offered at {@code <caret>}, for keys that resolve to more than one place. */
+    protected List<PsiElement> resolveAllAtCaret(String fileName, String content) {
+        myFixture.configureByText(fileName, content);
+        PsiReference reference = myFixture.getFile().findReferenceAt(myFixture.getCaretOffset());
+        assertNotNull("expected a navigable reference at the caret", reference);
+        if (reference instanceof PsiMultiReference multiReference) {
+            return Arrays.stream(multiReference.getReferences()).map(PsiReference::resolve).toList();
+        }
+        return List.of(reference.resolve());
     }
 
     protected PsiElement resolveAtCaret(String fileName, String content) {

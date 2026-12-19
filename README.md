@@ -23,10 +23,10 @@ To install a local build from disk instead, see [Install Locally](#install-local
   to the configuration entries that set them.
 - Supports Spring relaxed names such as `display-name` -> `displayName`.
 - Supports indexed collection paths such as `items[0].display-name`, and YAML sequences.
-- Supports map keys in every form Spring binds: `regions.eu.display-name`, `regions[eu].display-name`,
-  `regions[eu.west].display-name`, and nested YAML mappings. The key itself jumps to the map member.
+- Supports map keys written as `regions.eu.display-name`, `regions[eu].display-name` or
+  `regions[eu.west].display-name`, and as nested YAML mappings. The key itself jumps to the map member.
 - Resolves nested Java fields, record components, setters, and getters.
-- Unwraps containers, nested ones included: arrays, any `Iterable` or `Map` type (`List<T>`, `HashMap<K,V>`,
+- Unwraps containers, nested ones included: arrays, any `Collection` or `Map` type (`List<T>`, `HashMap<K,V>`,
   `Map<String, List<T>>`, ...), and `Optional<T>`.
 - Navigates keys backed only by direct `@Value("${...}")` usages.
 - Hides Spring Boot unresolved-property warnings (in `.properties` and YAML) only when the plugin can resolve
@@ -121,7 +121,12 @@ sample:
 ```
 
 For a map of scalars such as `Map<String, String> labels`, everything after `labels` is the key, dots
-included, the way Spring binds it: `sample.catalog.labels.team.owner=core` navigates to `labels`.
+included, the way Spring binds it: `sample.catalog.labels.team.owner=core` navigates to `labels`. Scalars here
+are what Spring's binder counts as such: `java.lang` types (so also `Object`) and enums.
+
+One form is not covered: a dotted key in front of a list index, as in `shelves.a.b[0].display-name` for a
+`Map<String, List<T>>`. Spring reads `a.b` as the key there; the plugin takes only `a`. Write it as
+`shelves[a.b][0].display-name` to get navigation.
 
 Direct `@Value` usages are also supported:
 
@@ -215,7 +220,7 @@ navigation for both `.properties` and YAML, plus whole-key resolution and the re
 
 Continuous integration (GitHub Actions) builds and tests against IntelliJ IDEA 2026.1.3 and 2026.3.2 on every
 push to `main` and on pull requests once they are marked ready, via `.github/workflows/build.yml`. Pushing a
-`v*` tag runs the tests and publishes to the Marketplace via `.github/workflows/release.yml`.
+`v*` tag runs the same build and tests, then publishes to the Marketplace via `.github/workflows/release.yml`.
 
 ## Scope
 

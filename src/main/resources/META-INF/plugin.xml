@@ -17,8 +17,8 @@
                 injections navigate to the configuration entries that set them.</li>
             <li>Understand Spring relaxed names such as kebab-case, camelCase, and snake_case.</li>
             <li>Follow nested properties through indexed collections, arrays, and optional values.</li>
-            <li>Follow map keys in every form Spring binds: <code>regions.eu.display-name</code>,
-                <code>regions[eu].display-name</code>, and nested YAML mappings.</li>
+            <li>Follow map keys written as <code>regions.eu.display-name</code> or
+                <code>regions[eu].display-name</code>, and as nested YAML mappings.</li>
             <li>Reduce false unresolved-property warnings when a key is resolved by the plugin.</li>
             <li>Configurable under <code>Settings | Tools | Spring Properties Navigator</code>.</li>
         </ul>
@@ -32,7 +32,8 @@
                 <code>regions[eu.west].display-name</code> and the equivalent nested YAML all reach
                 <code>Region.displayName</code>, and the map key itself jumps to <code>regions</code>.</li>
             <li>For a map of scalars such as <code>Map&lt;String, String&gt;</code>, everything after the
-                property is the key, dots included, the way Spring binds it.</li>
+                property is the key, dots included, the way Spring binds it. A <code>@Value</code> injection of
+                such a key stays reachable next to the map member.</li>
             <li>Nested containers resolve: <code>Map&lt;String, List&lt;T&gt;&gt;</code>,
                 <code>Map&lt;String, Map&lt;String, T&gt;&gt;</code>, <code>List&lt;Map&lt;String, T&gt;&gt;</code>,
                 and members declared as <code>HashMap</code>, <code>ArrayList</code> and other subtypes.</li>

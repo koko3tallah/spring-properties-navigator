@@ -23,6 +23,7 @@ import com.intellij.psi.PsiLiteralExpression;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiModifier;
 import com.intellij.psi.PsiParameter;
+import com.intellij.psi.PsiPrimitiveType;
 import com.intellij.psi.PsiRecordComponent;
 import com.intellij.psi.PsiType;
 import com.intellij.psi.PsiTypes;
@@ -49,9 +50,21 @@ final class ConfigurationPropertiesResolver {
         Project project,
         List<PropertyKeySegment> keySegments
     ) {
+        return resolveStructured(project, keySegments).references();
+    }
+
+    /**
+     * @param endsInMapKey the last segment was taken as a map key, so it points at the map member rather than
+     *                     at a member of its own
+     */
+    private record Resolution(List<ResolvedPropertyReference> references, boolean endsInMapKey) {
+        private static final Resolution NONE = new Resolution(List.of(), false);
+    }
+
+    private static Resolution resolveStructured(Project project, List<PropertyKeySegment> keySegments) {
         ConfigurationPropertiesRoot root = findBestRoot(project, keySegments);
         if (root == null) {
-            return List.of();
+            return Resolution.NONE;
         }
 
         List<ResolvedPropertyReference> references = new ArrayList<>();
@@ -66,15 +79,19 @@ final class ConfigurationPropertiesResolver {
         ));
 
         Binding binding = Binding.ofClass(root.psiClass());
+        boolean endsInMapKey = false;
         for (int i = root.segmentCount(); i < keySegments.size(); i++) {
             PropertyKeySegment segment = keySegments.get(i);
             TextRange range = new TextRange(segment.startOffset(), segment.endOffset());
 
             PsiElement mapMember = binding.mapMember();
+            endsInMapKey = mapMember != null;
             if (mapMember != null) {
                 // The segment is a key of the map that mapMember declares, so it navigates to that member.
                 references.add(new ResolvedPropertyReference(range, mapMember));
-                if (!binding.keyTakesRest()) {
+                if (binding.keyTakesRest()) {
+                    addBracketKeyReferences(segment, mapMember, references);
+                } else {
                     binding = descend(mapMember, binding.mapValueType(), segment.brackets(), references);
                 }
                 continue;
@@ -94,7 +111,23 @@ final class ConfigurationPropertiesResolver {
             binding = descend(member.target(), member.valueType(), segment.brackets(), references);
         }
 
-        return references;
+        return new Resolution(references, endsInMapKey);
+    }
+
+    // Inside a scalar map's key, a quoted part such as "[a.b]" is still key text; an index is not.
+    private static void addBracketKeyReferences(
+        PropertyKeySegment segment,
+        PsiElement mapMember,
+        List<ResolvedPropertyReference> references
+    ) {
+        for (PropertyKeySegment.BracketKey key : segment.brackets()) {
+            if (!key.isIndex()) {
+                references.add(new ResolvedPropertyReference(
+                    new TextRange(key.startOffset(), key.endOffset()),
+                    mapMember
+                ));
+            }
+        }
     }
 
     /**
@@ -142,26 +175,35 @@ final class ConfigurationPropertiesResolver {
                 continue;
             }
 
-            PsiType elementType = collectionElementType(current);
-            if (elementType != null) {
-                if (nextBracket < brackets.size() && brackets.get(nextBracket).isIndex()) {
-                    nextBracket++;
+            // Spring's Binder also tries Map before Collection.
+            PsiType mapValueType = mapValueType(current);
+            if (mapValueType != null) {
+                boolean keyTakesRest = isScalarValue(mapValueType);
+                if (nextBracket == brackets.size()) {
+                    return Binding.ofMapKey(member, mapValueType, keyTakesRest);
                 }
-                current = elementType;
+
+                PropertyKeySegment.BracketKey key = brackets.get(nextBracket++);
+                references.add(new ResolvedPropertyReference(
+                    new TextRange(key.startOffset(), key.endOffset()),
+                    member
+                ));
+                if (keyTakesRest) {
+                    // labels[a].b binds as the single key a.b, so what follows is still part of the key.
+                    return Binding.ofMapKey(member, mapValueType, true);
+                }
+                current = mapValueType;
                 continue;
             }
 
-            PsiType mapValueType = mapValueType(current);
-            if (mapValueType == null) {
+            PsiType elementType = collectionElementType(current);
+            if (elementType == null) {
                 return Binding.ofClass(resolveBindableClass(current));
             }
-            if (nextBracket == brackets.size()) {
-                return Binding.ofMapKey(member, mapValueType, isScalarValue(mapValueType));
+            if (nextBracket < brackets.size() && brackets.get(nextBracket).isIndex()) {
+                nextBracket++;
             }
-
-            PropertyKeySegment.BracketKey key = brackets.get(nextBracket++);
-            references.add(new ResolvedPropertyReference(new TextRange(key.startOffset(), key.endOffset()), member));
-            current = mapValueType;
+            current = elementType;
         }
 
         return Binding.NONE;
@@ -169,7 +211,8 @@ final class ConfigurationPropertiesResolver {
 
     /**
      * All navigable references for a key, with ranges zero-based relative to the key start. {@code @Value}
-     * usages are added only when the structured model does not already resolve the full key.
+     * usages are added when the structured model does not resolve the full key, and also when the key ends in
+     * a map key: that segment only points at the map member, so an exact {@code @Value} usage stays reachable.
      */
     static List<ResolvedPropertyReference> resolveReferences(Project project, String key) {
         List<PropertyKeySegment> segments = PropertyKeyParser.parse(key);
@@ -177,8 +220,9 @@ final class ConfigurationPropertiesResolver {
             return List.of();
         }
 
-        List<ResolvedPropertyReference> references = new ArrayList<>(resolve(project, segments));
-        if (!coversLastSegment(references, segments)) {
+        Resolution resolution = resolveStructured(project, segments);
+        List<ResolvedPropertyReference> references = new ArrayList<>(resolution.references());
+        if (resolution.endsInMapKey() || !coversLastSegment(references, segments)) {
             references.addAll(ValuePropertyResolver.resolve(project, key));
         }
 
@@ -387,18 +431,25 @@ final class ConfigurationPropertiesResolver {
         return null;
     }
 
-    /** The element type of an array or of any {@code Iterable} (a raw one yields {@code Object}); else null. */
+    /**
+     * The element type of an array or of any {@code java.util.Collection} (a raw one yields {@code Object});
+     * null for other types. Like Spring, this leaves other {@code Iterable} classes alone: they bind as plain
+     * objects. A member declared as {@code Iterable} itself is the one exception, kept from earlier versions.
+     */
     private static @Nullable PsiType collectionElementType(@Nullable PsiType type) {
         if (type instanceof PsiArrayType arrayType) {
             return arrayType.getComponentType();
         }
-        if (!(type instanceof PsiClassType)) {
+        if (!(type instanceof PsiClassType classType)) {
             return null;
         }
 
-        PsiType elementType = PsiUtil.substituteTypeParameter(type, CommonClassNames.JAVA_LANG_ITERABLE, 0, true);
-        // java.nio.file.Path is an Iterable<Path>, but Spring binds it as a single value.
-        return elementType == null || elementType.equals(type) ? null : elementType;
+        PsiClass resolvedClass = classType.resolve();
+        String superClass = resolvedClass != null
+            && CommonClassNames.JAVA_LANG_ITERABLE.equals(resolvedClass.getQualifiedName())
+            ? CommonClassNames.JAVA_LANG_ITERABLE
+            : CommonClassNames.JAVA_UTIL_COLLECTION;
+        return PsiUtil.substituteTypeParameter(type, superClass, 0, true);
     }
 
     /** The value type of any {@code java.util.Map} (a raw one yields {@code Object}); null for other types. */
@@ -411,23 +462,38 @@ final class ConfigurationPropertiesResolver {
     }
 
     /**
-     * Whether a map value type ends in a scalar once collections are unwrapped, so that nothing below a key
-     * can be a nested property. A nested map is not scalar: its own keys are resolved one segment at a time.
+     * Whether a map value type ends in a scalar once collections are unwrapped, so that the rest of the key
+     * belongs to the map key. As in Spring's MapBinder, only {@code java.lang} types (which includes
+     * {@code Object}, i.e. a free-form nested map) and enums count; a {@code Duration} or an unresolved class
+     * does not. A nested map is not scalar either: its own keys are resolved one segment at a time.
      */
     private static boolean isScalarValue(PsiType valueType) {
         PsiType current = valueType;
         for (int depth = 0; depth < MAX_CONTAINER_DEPTH; depth++) {
             PsiType inner = unwrapValueWrapper(current);
-            if (inner == null) {
+            if (inner == null && mapValueType(current) == null) {
                 inner = collectionElementType(current);
             }
             if (inner == null) {
-                return mapValueType(current) == null && resolveBindableClass(current) == null;
+                break;
             }
             current = inner;
         }
 
-        return true;
+        if (current instanceof PsiPrimitiveType) {
+            return true;
+        }
+        if (!(current instanceof PsiClassType classType) || mapValueType(current) != null) {
+            return false;
+        }
+
+        PsiClass resolvedClass = classType.resolve();
+        if (resolvedClass == null) {
+            return false;
+        }
+
+        String qualifiedName = resolvedClass.getQualifiedName();
+        return resolvedClass.isEnum() || (qualifiedName != null && qualifiedName.startsWith("java.lang."));
     }
 
     private static boolean isTerminalType(PsiClass psiClass) {
