@@ -13,6 +13,12 @@ public class SpringConfigKeyPathsTest {
     }
 
     @Test
+    public void dropsBracketedMapKeysButKeepsDottedOnes() {
+        assertEquals("regions.displayname", SpringConfigKeyPaths.relaxed("regions[eu.west].display-name"));
+        assertEquals("regions.eu.displayname", SpringConfigKeyPaths.relaxed("regions.eu.display-name"));
+    }
+
+    @Test
     public void collapsesSeparatorVariantsToSameCanonicalPath() {
         String reference = SpringConfigKeyPaths.relaxed("my-app.data-source.pool-size");
         assertEquals(reference, SpringConfigKeyPaths.relaxed("myApp.dataSource.poolSize"));

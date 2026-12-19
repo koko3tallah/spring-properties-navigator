@@ -20,6 +20,10 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # The token is not in this step's environment, so test code never sees it.
+      - name: Build, test, and verify
+        run: ./gradlew productionBuild --no-configuration-cache
+
       - name: Publish to JetBrains Marketplace
         env:
           # Set this in the repo: Settings > Secrets and variables > Actions.

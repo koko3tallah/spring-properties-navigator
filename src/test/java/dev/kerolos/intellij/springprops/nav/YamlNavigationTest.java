@@ -30,6 +30,78 @@ public class YamlNavigationTest extends SpringNavigationTestCase {
         assertResolvesToField(target);
     }
 
+    public void testNavigateMapValueMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.yaml",
+            "sample:\n  catalog:\n    regions:\n      eu:\n        display-<caret>name: Books\n");
+        assertResolvesToField(target);
+    }
+
+    public void testNavigateMapKeyToMapField() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.yaml",
+            "sample:\n  catalog:\n    regions:\n      e<caret>u:\n        display-name: Books\n");
+        assertResolvesToField(target, "regions");
+    }
+
+    public void testNavigateBracketedMapKeyValueMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.yaml",
+            "sample:\n  catalog:\n    regions:\n      \"[eu.west]\":\n        display-<caret>name: Books\n");
+        assertResolvesToField(target);
+    }
+
+    public void testNavigateBracketedMapKeyToMapField() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.yaml",
+            "sample:\n  catalog:\n    regions:\n      \"[eu.w<caret>est]\":\n        display-name: Books\n");
+        assertResolvesToField(target, "regions");
+    }
+
+    public void testNavigateScalarMapKeyToMapField() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.yaml",
+            "sample:\n  catalog:\n    labels:\n      team:\n        own<caret>er: core\n");
+        assertResolvesToField(target, "labels");
+    }
+
+    public void testNavigateBracketedPartOfScalarMapKeyToMapField() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.yaml",
+            "sample:\n  catalog:\n    labels:\n      team:\n        \"[own<caret>er.name]\": core\n");
+        assertResolvesToField(target, "labels");
+    }
+
+    public void testNavigateMapOfSequencesValueMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.yaml",
+            "sample:\n  catalog:\n    shelves:\n      front:\n        - display-<caret>name: Books\n");
+        assertResolvesToField(target);
+    }
+
+    public void testNavigateSequenceOfMapsValueMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.yaml",
+            "sample:\n  catalog:\n    batches:\n      - spring:\n          display-<caret>name: Books\n");
+        assertResolvesToField(target);
+    }
+
+    public void testUnknownMemberUnderMapValueHasNoReference() {
+        addCatalogWithMaps();
+        myFixture.configureByText(
+            "application.yaml",
+            "sample:\n  catalog:\n    regions:\n      eu:\n        myster<caret>y: x\n");
+        assertNull(myFixture.getFile().findReferenceAt(myFixture.getCaretOffset()));
+    }
+
     public void testNavigateInlineDottedKey() {
         addCatalogProperties();
         PsiElement target = resolveAtCaret(
