@@ -68,6 +68,45 @@ public abstract class SpringNavigationTestCase extends LightJavaCodeInsightFixtu
                         }""");
     }
 
+    protected void addCatalogWithMaps() {
+        myFixture.addClass(
+                """
+                        package sample;
+                        import java.util.LinkedHashMap;
+                        import java.util.List;
+                        import java.util.Map;
+                        import org.springframework.boot.context.properties.ConfigurationProperties;
+                        @ConfigurationProperties(prefix = "sample.catalog")
+                        public class CatalogProperties {
+                            private Map<String, CatalogItemProperties> regions;
+                            private Map<String, String> labels;
+                            private Map<String, List<CatalogItemProperties>> shelves;
+                            private Map<String, Map<String, CatalogItemProperties>> zones;
+                            private LinkedHashMap<String, CatalogItemProperties> ordered;
+                            private List<Map<String, CatalogItemProperties>> batches;
+                            public Map<String, CatalogItemProperties> getRegions() { return regions; }
+                            public void setRegions(Map<String, CatalogItemProperties> regions) { this.regions = regions; }
+                            public Map<String, String> getLabels() { return labels; }
+                            public void setLabels(Map<String, String> labels) { this.labels = labels; }
+                            public Map<String, List<CatalogItemProperties>> getShelves() { return shelves; }
+                            public void setShelves(Map<String, List<CatalogItemProperties>> shelves) { this.shelves = shelves; }
+                            public Map<String, Map<String, CatalogItemProperties>> getZones() { return zones; }
+                            public void setZones(Map<String, Map<String, CatalogItemProperties>> zones) { this.zones = zones; }
+                            public LinkedHashMap<String, CatalogItemProperties> getOrdered() { return ordered; }
+                            public void setOrdered(LinkedHashMap<String, CatalogItemProperties> ordered) { this.ordered = ordered; }
+                            public List<Map<String, CatalogItemProperties>> getBatches() { return batches; }
+                            public void setBatches(List<Map<String, CatalogItemProperties>> batches) { this.batches = batches; }
+                        }""");
+        myFixture.addClass(
+                """
+                        package sample;
+                        public class CatalogItemProperties {
+                            private String displayName;
+                            public String getDisplayName() { return displayName; }
+                            public void setDisplayName(String displayName) { this.displayName = displayName; }
+                        }""");
+    }
+
     protected PsiElement resolveAtCaret(String fileName, String content) {
         myFixture.configureByText(fileName, content);
         PsiReference reference = myFixture.getFile().findReferenceAt(myFixture.getCaretOffset());
@@ -76,7 +115,11 @@ public abstract class SpringNavigationTestCase extends LightJavaCodeInsightFixtu
     }
 
     protected static void assertResolvesToField(PsiElement target) {
+        assertResolvesToField(target, "displayName");
+    }
+
+    protected static void assertResolvesToField(PsiElement target, String fieldName) {
         assertInstanceOf(target, PsiField.class);
-        assertEquals("displayName", ((PsiField) target).getName());
+        assertEquals(fieldName, ((PsiField) target).getName());
     }
 }

@@ -12,28 +12,35 @@ import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiAnnotationMemberValue;
+import com.intellij.psi.CommonClassNames;
 import com.intellij.psi.PsiArrayType;
+import com.intellij.psi.PsiCapturedWildcardType;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiClassType;
+import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiField;
 import com.intellij.psi.PsiLiteralExpression;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiModifier;
 import com.intellij.psi.PsiParameter;
-import com.intellij.psi.PsiPrimitiveType;
 import com.intellij.psi.PsiRecordComponent;
-import com.intellij.psi.PsiSubstitutor;
 import com.intellij.psi.PsiType;
 import com.intellij.psi.PsiTypes;
+import com.intellij.psi.PsiWildcardType;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.search.searches.AnnotatedElementsSearch;
 import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
 import com.intellij.psi.util.PsiModificationTracker;
+import com.intellij.psi.util.PsiUtil;
 
 final class ConfigurationPropertiesResolver {
     private static final String CONFIGURATION_PROPERTIES_ANNOTATION =
         "org.springframework.boot.context.properties.ConfigurationProperties";
+    private static final String OPTIONAL = "java.util.Optional";
+
+    // Bounds the walk through nested containers, so a self-referential type cannot loop forever.
+    private static final int MAX_CONTAINER_DEPTH = 16;
 
     private ConfigurationPropertiesResolver() {
     }
@@ -58,23 +65,106 @@ final class ConfigurationPropertiesResolver {
             root.psiClass()
         ));
 
-        PsiClass currentClass = root.psiClass();
-        for (int i = root.segmentCount(); i < keySegments.size() && currentClass != null; i++) {
+        Binding binding = Binding.ofClass(root.psiClass());
+        for (int i = root.segmentCount(); i < keySegments.size(); i++) {
             PropertyKeySegment segment = keySegments.get(i);
+            TextRange range = new TextRange(segment.startOffset(), segment.endOffset());
+
+            PsiElement mapMember = binding.mapMember();
+            if (mapMember != null) {
+                // The segment is a key of the map that mapMember declares, so it navigates to that member.
+                references.add(new ResolvedPropertyReference(range, mapMember));
+                if (!binding.keyTakesRest()) {
+                    binding = descend(mapMember, binding.mapValueType(), segment.brackets(), references);
+                }
+                continue;
+            }
+
+            PsiClass currentClass = binding.bindableClass();
+            if (currentClass == null) {
+                break;
+            }
+
             BindableMember member = findBindableMember(currentClass, segment.relaxedName());
             if (member == null) {
                 break;
             }
 
-            references.add(new ResolvedPropertyReference(
-                new TextRange(segment.startOffset(), segment.endOffset()),
-                member.target()
-            ));
-
-            currentClass = resolveBindableClass(member.valueType());
+            references.add(new ResolvedPropertyReference(range, member.target()));
+            binding = descend(member.target(), member.valueType(), segment.brackets(), references);
         }
 
         return references;
+    }
+
+    /**
+     * What the next key segment binds against: a member of {@code bindableClass}, or a key of the map declared
+     * by {@code mapMember}. When neither is set the path ends here.
+     *
+     * @param keyTakesRest the map holds scalar values, so every remaining segment is part of the key, the way
+     *                     Spring binds {@code labels.a.b=x} into a {@code Map<String, String>} as key {@code a.b}
+     */
+    private record Binding(
+        @Nullable PsiClass bindableClass,
+        @Nullable PsiElement mapMember,
+        @Nullable PsiType mapValueType,
+        boolean keyTakesRest
+    ) {
+        private static final Binding NONE = new Binding(null, null, null, false);
+
+        static Binding ofClass(@Nullable PsiClass psiClass) {
+            return psiClass == null ? NONE : new Binding(psiClass, null, null, false);
+        }
+
+        static Binding ofMapKey(PsiElement mapMember, PsiType valueType, boolean keyTakesRest) {
+            return new Binding(null, mapMember, valueType, keyTakesRest);
+        }
+    }
+
+    /**
+     * Walks from a member's declared type to what the next segment binds against, unwrapping {@code Optional},
+     * arrays, collections and maps on the way. A collection needs no index (a YAML sequence contributes no
+     * segment); a map needs a key, taken from {@code brackets} when present ({@code regions[eu]}) and
+     * otherwise from the next segment ({@code regions.eu}). A bracketed map key navigates to {@code member}.
+     */
+    private static Binding descend(
+        PsiElement member,
+        @Nullable PsiType type,
+        List<PropertyKeySegment.BracketKey> brackets,
+        List<ResolvedPropertyReference> references
+    ) {
+        PsiType current = type;
+        int nextBracket = 0;
+        for (int depth = 0; depth < MAX_CONTAINER_DEPTH; depth++) {
+            PsiType unwrapped = unwrapValueWrapper(current);
+            if (unwrapped != null) {
+                current = unwrapped;
+                continue;
+            }
+
+            PsiType elementType = collectionElementType(current);
+            if (elementType != null) {
+                if (nextBracket < brackets.size() && brackets.get(nextBracket).isIndex()) {
+                    nextBracket++;
+                }
+                current = elementType;
+                continue;
+            }
+
+            PsiType mapValueType = mapValueType(current);
+            if (mapValueType == null) {
+                return Binding.ofClass(resolveBindableClass(current));
+            }
+            if (nextBracket == brackets.size()) {
+                return Binding.ofMapKey(member, mapValueType, isScalarValue(mapValueType));
+            }
+
+            PropertyKeySegment.BracketKey key = brackets.get(nextBracket++);
+            references.add(new ResolvedPropertyReference(new TextRange(key.startOffset(), key.endOffset()), member));
+            current = mapValueType;
+        }
+
+        return Binding.NONE;
     }
 
     /**
@@ -267,8 +357,7 @@ final class ConfigurationPropertiesResolver {
     }
 
     private static @Nullable PsiClass resolveBindableClass(@Nullable PsiType type) {
-        PsiType unwrappedType = unwrapContainerType(type);
-        if (!(unwrappedType instanceof PsiClassType classType)) {
+        if (!(type instanceof PsiClassType classType)) {
             return null;
         }
 
@@ -280,65 +369,65 @@ final class ConfigurationPropertiesResolver {
         return resolvedClass;
     }
 
-    private static @Nullable PsiType unwrapContainerType(@Nullable PsiType type) {
-        if (type == null || type instanceof PsiPrimitiveType) {
-            return null;
+    /** The type inside a wildcard or an {@code Optional}; null when {@code type} is neither. */
+    private static @Nullable PsiType unwrapValueWrapper(@Nullable PsiType type) {
+        if (type instanceof PsiWildcardType wildcardType) {
+            return wildcardType.getExtendsBound();
+        }
+        if (type instanceof PsiCapturedWildcardType capturedType) {
+            return capturedType.getUpperBound();
+        }
+        if (type instanceof PsiClassType classType) {
+            PsiClass resolvedClass = classType.resolve();
+            if (resolvedClass != null && OPTIONAL.equals(resolvedClass.getQualifiedName())) {
+                return PsiUtil.substituteTypeParameter(type, OPTIONAL, 0, true);
+            }
         }
 
+        return null;
+    }
+
+    /** The element type of an array or of any {@code Iterable} (a raw one yields {@code Object}); else null. */
+    private static @Nullable PsiType collectionElementType(@Nullable PsiType type) {
         if (type instanceof PsiArrayType arrayType) {
             return arrayType.getComponentType();
         }
-
-        if (!(type instanceof PsiClassType classType)) {
-            return type;
+        if (!(type instanceof PsiClassType)) {
+            return null;
         }
 
-        PsiClassType.ClassResolveResult resolveResult = classType.resolveGenerics();
-        PsiClass resolvedClass = resolveResult.getElement();
-        if (resolvedClass == null) {
-            return type;
-        }
-
-        String qualifiedName = resolvedClass.getQualifiedName();
-        PsiType[] parameters = classType.getParameters();
-        if (qualifiedName == null || parameters.length == 0) {
-            return type;
-        }
-
-        if (isCollectionType(qualifiedName) || isOptionalType(qualifiedName)) {
-            return substitute(parameters[0], resolveResult.getSubstitutor());
-        }
-
-        if (isMapType(qualifiedName) && parameters.length >= 2) {
-            return substitute(parameters[1], resolveResult.getSubstitutor());
-        }
-
-        return type;
+        PsiType elementType = PsiUtil.substituteTypeParameter(type, CommonClassNames.JAVA_LANG_ITERABLE, 0, true);
+        // java.nio.file.Path is an Iterable<Path>, but Spring binds it as a single value.
+        return elementType == null || elementType.equals(type) ? null : elementType;
     }
 
-    private static PsiType substitute(PsiType type, PsiSubstitutor substitutor) {
-        PsiType substituted = substitutor.substitute(type);
-        return substituted != null ? substituted : type;
+    /** The value type of any {@code java.util.Map} (a raw one yields {@code Object}); null for other types. */
+    private static @Nullable PsiType mapValueType(@Nullable PsiType type) {
+        if (!(type instanceof PsiClassType)) {
+            return null;
+        }
+
+        return PsiUtil.substituteTypeParameter(type, CommonClassNames.JAVA_UTIL_MAP, 1, true);
     }
 
-    private static boolean isCollectionType(String qualifiedName) {
-        return qualifiedName.equals("java.lang.Iterable")
-            || qualifiedName.equals("java.util.Collection")
-            || qualifiedName.equals("java.util.List")
-            || qualifiedName.equals("java.util.Set")
-            || qualifiedName.equals("java.util.Queue")
-            || qualifiedName.equals("java.util.Deque");
-    }
+    /**
+     * Whether a map value type ends in a scalar once collections are unwrapped, so that nothing below a key
+     * can be a nested property. A nested map is not scalar: its own keys are resolved one segment at a time.
+     */
+    private static boolean isScalarValue(PsiType valueType) {
+        PsiType current = valueType;
+        for (int depth = 0; depth < MAX_CONTAINER_DEPTH; depth++) {
+            PsiType inner = unwrapValueWrapper(current);
+            if (inner == null) {
+                inner = collectionElementType(current);
+            }
+            if (inner == null) {
+                return mapValueType(current) == null && resolveBindableClass(current) == null;
+            }
+            current = inner;
+        }
 
-    private static boolean isMapType(String qualifiedName) {
-        return qualifiedName.equals("java.util.Map")
-            || qualifiedName.equals("java.util.SortedMap")
-            || qualifiedName.equals("java.util.NavigableMap")
-            || qualifiedName.equals("java.util.concurrent.ConcurrentMap");
-    }
-
-    private static boolean isOptionalType(String qualifiedName) {
-        return qualifiedName.equals("java.util.Optional");
+        return true;
     }
 
     private static boolean isTerminalType(PsiClass psiClass) {

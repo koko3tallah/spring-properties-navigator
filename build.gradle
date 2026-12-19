@@ -2,14 +2,28 @@ import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
     id 'java'
-    id 'org.jetbrains.intellij.platform' version '2.16.0'
+    id 'org.jetbrains.intellij.platform' version '2.20.1'
 }
 
 group = 'dev.kerolos.intellij'
-version = '1.0.0'
+version = '1.1.0'
 
 def localIdeaPathProvider = providers.gradleProperty('localIdeaPath')
     .orElse(providers.environmentVariable('INTELLIJ_IDEA_PATH'))
+
+// The oldest supported IDE is the default build target, so the plugin cannot pick up newer-only APIs.
+// Pass -PplatformVersion=<version> to compile and test against another release, e.g. the latest one.
+def platformVersion = providers.gradleProperty('platformVersion').getOrElse('2026.1.3')
+
+// IntelliJ 2026.3 and newer ship Java 25 class files, so compiling against them needs JDK 25. The plugin's own
+// bytecode stays at Java 21 either way (see options.release below), which every supported IDE can load.
+// -PjavaToolchainVersion=<n> overrides the choice, e.g. together with localIdeaPath.
+def platformParts = platformVersion.tokenize('.')
+def platformNeedsJava25 = platformParts.size() >= 2 && platformParts[0].isInteger() && platformParts[1].isInteger()
+    && (platformParts[0].toInteger() > 2026 || (platformParts[0].toInteger() == 2026 && platformParts[1].toInteger() >= 3))
+def javaToolchainVersion = providers.gradleProperty('javaToolchainVersion')
+    .map { it.toInteger() }
+    .getOrElse(platformNeedsJava25 ? 25 : 21)
 
 repositories {
     mavenCentral()
@@ -20,7 +34,7 @@ repositories {
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(javaToolchainVersion)
     }
 }
 
@@ -30,7 +44,7 @@ dependencies {
         if (localIdeaPath != null && file(localIdeaPath).exists()) {
             local localIdeaPath
         } else {
-            intellijIdea '2026.1.3'
+            intellijIdea platformVersion
         }
         bundledPlugin 'com.intellij.java'
         bundledPlugin 'com.intellij.properties'

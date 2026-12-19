@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0
+
+- Map properties are navigable, the way lists already were. With `Map<String, Region> regions`, the keys
+  `regions.eu.display-name`, `regions[eu].display-name`, `regions[eu.west].display-name` and the equivalent
+  nested YAML (including the quoted `"[eu.west]"` form) all reach `Region.displayName`. The map key itself
+  navigates to the `regions` member.
+- For a map of scalars such as `Map<String, String> labels`, everything after `labels` is the key, dots
+  included (`labels.team.owner`), which is how Spring binds it. Those keys used to be left unresolved, so the
+  "Cannot resolve configuration property" warning stayed on them.
+- A key under a map now has to name the map key first. `regions.display-name` used to jump straight to
+  `Region.displayName`; it is now read as the map key `display-name`.
+- Nested containers resolve: `Map<String, List<T>>`, `Map<String, Map<String, T>>`, `List<Map<String, T>>`,
+  `List<List<T>>`, `Optional<List<T>>`.
+- Containers are recognized by supertype, so members declared as `HashMap`, `LinkedHashMap`, `ArrayList` and
+  the like work, not only the `java.util` interfaces.
+- The test suite runs against IntelliJ IDEA 2026.1.3 and 2026.3.2, locally and in CI. Building against 2026.3
+  needs JDK 25; the plugin's own bytecode stays at Java 21.
+- The release workflow runs the tests before it publishes.
+
 ## 1.0.0
 
 Initial release.

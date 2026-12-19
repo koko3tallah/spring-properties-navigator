@@ -24,6 +24,37 @@ public class ConfigurationPropertyResolutionTest extends SpringNavigationTestCas
         assertFalse(resolvesWholeKey("sample.catalog.unknown-thing"));
     }
 
+    public void testResolvesWholeKeyThroughIndexedCollection() {
+        addCatalogWithItems();
+        assertTrue(resolvesWholeKey("sample.catalog.items[0].display-name"));
+        assertFalse(resolvesWholeKey("sample.catalog.items[0].unknown-thing"));
+    }
+
+    public void testResolvesWholeKeyThroughMapKey() {
+        addCatalogWithMaps();
+        assertTrue(resolvesWholeKey("sample.catalog.regions.eu.display-name"));
+        assertTrue(resolvesWholeKey("sample.catalog.regions[eu].display-name"));
+        assertTrue(resolvesWholeKey("sample.catalog.regions[eu.west].display-name"));
+        assertTrue(resolvesWholeKey("sample.catalog.zones.north.eu.display-name"));
+        assertTrue(resolvesWholeKey("sample.catalog.shelves.front[0].display-name"));
+    }
+
+    public void testDoesNotResolveUnknownMemberOfMapValue() {
+        addCatalogWithMaps();
+        assertFalse(resolvesWholeKey("sample.catalog.regions.eu.unknown-thing"));
+        assertFalse(resolvesWholeKey("sample.catalog.regions[eu].unknown-thing"));
+        assertFalse(resolvesWholeKey("sample.catalog.regions.eu.display-name.extra"));
+        assertFalse(resolvesWholeKey("sample.catalog.zones.north.eu.unknown-thing"));
+    }
+
+    public void testScalarMapTakesTheRestOfTheKey() {
+        addCatalogWithMaps();
+        // Spring binds everything after a Map<String, String> property as one key, dots included.
+        assertTrue(resolvesWholeKey("sample.catalog.labels.env"));
+        assertTrue(resolvesWholeKey("sample.catalog.labels.team.owner"));
+        assertTrue(resolvesWholeKey("sample.catalog.labels[team.owner]"));
+    }
+
     public void testResolvesWholeKeyForValueAnnotation() {
         myFixture.addClass(
                 """

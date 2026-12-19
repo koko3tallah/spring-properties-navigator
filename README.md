@@ -23,8 +23,11 @@ To install a local build from disk instead, see [Install Locally](#install-local
   to the configuration entries that set them.
 - Supports Spring relaxed names such as `display-name` -> `displayName`.
 - Supports indexed collection paths such as `items[0].display-name`, and YAML sequences.
+- Supports map keys in every form Spring binds: `regions.eu.display-name`, `regions[eu].display-name`,
+  `regions[eu.west].display-name`, and nested YAML mappings. The key itself jumps to the map member.
 - Resolves nested Java fields, record components, setters, and getters.
-- Unwraps common containers: arrays, `List<T>`, `Map<K,V>`, and `Optional<T>`.
+- Unwraps containers, nested ones included: arrays, any `Iterable` or `Map` type (`List<T>`, `HashMap<K,V>`,
+  `Map<String, List<T>>`, ...), and `Optional<T>`.
 - Navigates keys backed only by direct `@Value("${...}")` usages.
 - Hides Spring Boot unresolved-property warnings (in `.properties` and YAML) only when the plugin can resolve
   the full key.
@@ -93,6 +96,33 @@ Expected targets:
 Reverse navigation works as well: a gutter icon next to `CatalogProperties`, its `items` member, or any
 `@Value("${...}")` injection jumps to the matching keys in your `.properties` and YAML files.
 
+Maps work the same way. With this member on `CatalogProperties`:
+
+```java
+private Map<String, CatalogItemProperties> regions;
+```
+
+all of these reach `CatalogItemProperties.displayName`, and the key (`eu`) navigates to `regions`:
+
+```properties
+sample.catalog.regions.eu.display-name=Europe
+sample.catalog.regions[eu].display-name=Europe
+sample.catalog.regions[eu.west].display-name=Western Europe
+```
+
+```yaml
+sample:
+  catalog:
+    regions:
+      eu:
+        display-name: Europe
+      "[eu.west]":
+        display-name: Western Europe
+```
+
+For a map of scalars such as `Map<String, String> labels`, everything after `labels` is the key, dots
+included, the way Spring binds it: `sample.catalog.labels.team.owner=core` navigates to `labels`.
+
 Direct `@Value` usages are also supported:
 
 ```java
@@ -106,8 +136,9 @@ sample.task.retry-count=5
 
 ## Requirements
 
-- IntelliJ IDEA 2026.1.x or another compatible IntelliJ Platform IDE (build 261 or newer).
-- Java 21 for building the plugin.
+- IntelliJ IDEA 2026.1 or newer, or another compatible IntelliJ Platform IDE (build 261 or newer). The test
+  suite runs against 2026.1.3 and 2026.3.2.
+- Java 21 for building the plugin (JDK 25 when building against IntelliJ IDEA 2026.3 or newer).
 - Bundled Java and Properties IntelliJ plugins enabled in the target IDE.
 - The bundled YAML plugin enabled to navigate YAML files (optional; `.properties` support works without it).
 
@@ -123,7 +154,7 @@ cd <repo-root>
 The plugin ZIP is created at:
 
 ```text
-build/distributions/spring-properties-navigator-1.0.0.zip
+build/distributions/spring-properties-navigator-1.1.0.zip
 ```
 
 By default, Gradle resolves the IntelliJ Platform version declared in `build.gradle`. To build against a local IDE
@@ -134,6 +165,12 @@ installation instead, pass `localIdeaPath`:
 ```
 
 You can also set `INTELLIJ_IDEA_PATH` to avoid passing the property on every build.
+
+The default target is the oldest supported IDE. To build and test against another release, pass its version:
+
+```bash
+./gradlew test -PplatformVersion=2026.3.2 --no-configuration-cache
+```
 
 ## Run In A Sandbox IDE
 
@@ -155,7 +192,7 @@ In the launched IDE:
 2. Open IntelliJ IDEA.
 3. Go to `Settings > Plugins`.
 4. Open the gear menu and choose `Install Plugin from Disk...`.
-5. Select `build/distributions/spring-properties-navigator-1.0.0.zip`.
+5. Select `build/distributions/spring-properties-navigator-1.1.0.zip`.
 6. Restart the IDE.
 
 ## Settings
@@ -176,9 +213,9 @@ The project ships a unit and IDE test suite. Run it with:
 It covers the property-key parser, relaxed-name normalization, `@Value` placeholder parsing, and IDE-level
 navigation for both `.properties` and YAML, plus whole-key resolution and the reverse-navigation gutter icons.
 
-Continuous integration (GitHub Actions) builds and tests on every push and pull request via
-`.github/workflows/build.yml`; pushing a `v*` tag publishes to the Marketplace via
-`.github/workflows/release.yml`.
+Continuous integration (GitHub Actions) builds and tests against IntelliJ IDEA 2026.1.3 and 2026.3.2 on every
+push to `main` and on pull requests once they are marked ready, via `.github/workflows/build.yml`. Pushing a
+`v*` tag runs the tests and publishes to the Marketplace via `.github/workflows/release.yml`.
 
 ## Scope
 

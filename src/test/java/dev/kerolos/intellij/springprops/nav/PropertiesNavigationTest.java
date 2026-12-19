@@ -25,6 +25,94 @@ public class PropertiesNavigationTest extends SpringNavigationTestCase {
         assertResolvesToField(target);
     }
 
+    public void testListIndexHasNoReference() {
+        addCatalogWithItems();
+        myFixture.configureByText("application.properties", "sample.catalog.items[<caret>0].display-name=Books");
+        assertNull(myFixture.getFile().findReferenceAt(myFixture.getCaretOffset()));
+    }
+
+    public void testNavigateMapValueMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.regions.eu.display-<caret>name=Books");
+        assertResolvesToField(target);
+    }
+
+    public void testNavigateMapKeyToMapField() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.regions.e<caret>u.display-name=Books");
+        assertResolvesToField(target, "regions");
+    }
+
+    public void testNavigateBracketedMapKeyValueMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.regions[eu].display-<caret>name=Books");
+        assertResolvesToField(target);
+    }
+
+    public void testNavigateBracketedMapKeyWithDotsValueMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.regions[eu.west].display-<caret>name=Books");
+        assertResolvesToField(target);
+    }
+
+    public void testNavigateBracketedMapKeyToMapField() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.regions[eu.w<caret>est].display-name=Books");
+        assertResolvesToField(target, "regions");
+    }
+
+    public void testNavigateScalarMapKeyToMapField() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret("application.properties", "sample.catalog.labels.team.own<caret>er=core");
+        assertResolvesToField(target, "labels");
+    }
+
+    public void testNavigateMapOfListsValueMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.shelves.front[0].display-<caret>name=Books");
+        assertResolvesToField(target);
+    }
+
+    public void testNavigateNestedMapValueMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.zones.north.eu.display-<caret>name=Books");
+        assertResolvesToField(target);
+    }
+
+    public void testNavigateNestedMapInnerKeyToMapField() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.zones.north.e<caret>u.display-name=Books");
+        assertResolvesToField(target, "zones");
+    }
+
+    public void testNavigateMapSubclassValueMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.ordered.first.display-<caret>name=Books");
+        assertResolvesToField(target);
+    }
+
+    public void testNavigateListOfMapsValueMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.batches[0].spring.display-<caret>name=Books");
+        assertResolvesToField(target);
+    }
+
+    public void testUnknownMemberUnderMapValueHasNoReference() {
+        addCatalogWithMaps();
+        myFixture.configureByText("application.properties", "sample.catalog.regions.eu.myster<caret>y=x");
+        assertNull(myFixture.getFile().findReferenceAt(myFixture.getCaretOffset()));
+    }
+
     public void testNavigateValueAnnotatedKeyToParameter() {
         myFixture.addClass(
                 """
