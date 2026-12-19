@@ -59,6 +59,10 @@ dependencies {
 }
 
 intellijPlatform {
+    // Turns off the searchable-options tasks as a group; disabling only buildSearchableOptions breaks the
+    // task that packages its output.
+    buildSearchableOptions = false
+
     pluginConfiguration {
         ideaVersion {
             sinceBuild = '261'
@@ -82,10 +86,6 @@ intellijPlatform {
 
 tasks.withType(JavaCompile).configureEach {
     options.release = 21
-}
-
-tasks.named('buildSearchableOptions') {
-    enabled = false
 }
 
 tasks.register('productionBuild') {

@@ -55,6 +55,12 @@ public class ConfigurationPropertyResolutionTest extends SpringNavigationTestCas
         assertTrue(resolvesWholeKey("sample.catalog.labels[team.owner]"));
     }
 
+    public void testUntypedMapTakesTheRestOfTheKey() {
+        addCatalogWithMaps();
+        // java.util.Properties is a Map<Object, Object>.
+        assertTrue(resolvesWholeKey("sample.catalog.extras.any.thing"));
+    }
+
     public void testResolvesWholeKeyForValueAnnotation() {
         myFixture.addClass(
                 """

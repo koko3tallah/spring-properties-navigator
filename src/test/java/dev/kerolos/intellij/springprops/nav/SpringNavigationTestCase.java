@@ -75,9 +75,14 @@ public abstract class SpringNavigationTestCase extends LightJavaCodeInsightFixtu
                         import java.util.LinkedHashMap;
                         import java.util.List;
                         import java.util.Map;
+                        import java.util.Optional;
+                        import java.util.Properties;
                         import org.springframework.boot.context.properties.ConfigurationProperties;
                         @ConfigurationProperties(prefix = "sample.catalog")
                         public class CatalogProperties {
+                            private Optional<List<CatalogItemProperties>> featured;
+                            private List<List<CatalogItemProperties>> grid;
+                            private Properties extras;
                             private Map<String, CatalogItemProperties> regions;
                             private Map<String, String> labels;
                             private Map<String, List<CatalogItemProperties>> shelves;

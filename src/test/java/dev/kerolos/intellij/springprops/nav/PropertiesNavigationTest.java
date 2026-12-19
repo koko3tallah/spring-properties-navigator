@@ -107,6 +107,28 @@ public class PropertiesNavigationTest extends SpringNavigationTestCase {
         assertResolvesToField(target);
     }
 
+    public void testSegmentAfterMapIsReadAsItsKey() {
+        addCatalogWithMaps();
+        // A map needs a key before its value's members, so display-name is the key here, not the member.
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.regions.display-<caret>name=Books");
+        assertResolvesToField(target, "regions");
+    }
+
+    public void testNavigateOptionalListMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.featured[0].display-<caret>name=Books");
+        assertResolvesToField(target);
+    }
+
+    public void testNavigateNestedListMember() {
+        addCatalogWithMaps();
+        PsiElement target = resolveAtCaret(
+            "application.properties", "sample.catalog.grid[0][1].display-<caret>name=Books");
+        assertResolvesToField(target);
+    }
+
     public void testUnknownMemberUnderMapValueHasNoReference() {
         addCatalogWithMaps();
         myFixture.configureByText("application.properties", "sample.catalog.regions.eu.myster<caret>y=x");
